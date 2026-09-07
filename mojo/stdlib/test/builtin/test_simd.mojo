@@ -148,6 +148,22 @@ def test_cast_init() raises:
     # Pass a scalar to initialize a SIMD vector with more elements
     assert_equal(SIMD[.float64, 4](Float32(21.5)), SIMD[.float64, 4](21.5))
 
+    # Same-width sign change then widen must not fold into a single sext/zext.
+    # https://github.com/modular/modular/issues/6935
+    var neg_i32 = Int32(-1)
+    var as_u32 = UInt32(neg_i32)
+    assert_equal(UInt64(as_u32), UInt64(4294967295))
+    assert_equal(UInt64(UInt32(neg_i32)), UInt64(4294967295))
+    assert_equal(neg_i32.cast[.uint32]().cast[.uint64](), UInt64(4294967295))
+
+    # Dual: unsigned -> signed -> wider signed must sign-extend.
+    # https://github.com/modular/modular/issues/5279
+    var max_u32 = UInt32(0xFFFFFFFF)
+    var as_i32 = Int32(max_u32)
+    assert_equal(Int64(as_i32), Int64(-1))
+    assert_equal(Int64(Int32(max_u32)), Int64(-1))
+    assert_equal(max_u32.cast[.int32]().cast[.int64](), Int64(-1))
+
 
 def test_init_from_index() raises:
     comptime a = UInt.MAX
