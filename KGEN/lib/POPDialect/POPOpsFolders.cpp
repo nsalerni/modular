@@ -1002,8 +1002,13 @@ OpFoldResult CastOp::fold(FoldAdaptor adaptor) {
                           /*indexBitWidth=*/std::nullopt);
 }
 
-/// Canonicalize integer type `cast(cast(x : T1 to T2) : T3) -> cast(T1 to T3)`,
-/// when second cast discards the result of the first cast.
+/// Canonicalize `cast(cast(x : T1 to T2) to T3)` into `cast(x : T1 to T3)` when
+/// the intermediate type does not affect the result.
+///
+/// Integer extensions lower based on the *input* dtype (`sext` vs `zext`). A
+/// same-width sign change is therefore not discardable in front of a widen:
+/// `UInt64(UInt32(Int32(-1)))` must zero-extend the 32-bit bits, while folding
+/// to `cast(si32 to ui64)` would sign-extend.
 LogicalResult CastOp::canonicalize(CastOp op, PatternRewriter &b) {
   auto cast = op.getInput().getDefiningOp<CastOp>();
   if (!cast)
@@ -1059,8 +1064,13 @@ LogicalResult CastOp::canonicalize(CastOp op, PatternRewriter &b) {
     //  - zext(zext)
     //  - sext(sext)
     //  - fpext(fpext)
+    // Do not fold when the inner cast truncated, or when either hop changes
+    // integer signedness: the outer extension uses `inType`'s signedness, and
+    // folding would use `intermediateType`'s instead.
     if (inWidth < intermediateWidth ||
-        (inType->isIntLike() && inType->isSInt() != outType->isSInt())) {
+        (inType->isIntLike() && inType->isSInt() != outType->isSInt()) ||
+        (intermediateType->isIntLike() &&
+         intermediateType->isSInt() != inType->isSInt())) {
       return b.notifyMatchFailure(loc, "intermediate extension affects result");
     }
   } else {

@@ -1174,6 +1174,36 @@ kgen.func @zext_and_zext(%v0 : !kgen.simd<2, ui16>) -> !kgen.simd<2, ui64> {
   kgen.return %v2 : !kgen.simd<2, ui64>
 }
 
+// A same-width sign change is not a no-op in front of a widen: the extension
+// uses the signedness of the value being extended. Folding these would turn
+// zext into sext (or vice versa).
+// CHECK-LABEL: @zext_of_sint_to_uint
+kgen.func @zext_of_sint_to_uint(%v0 : !kgen.scalar<si32>) -> !kgen.scalar<ui64> {
+  // CHECK-NEXT: %[[TMP:.*]] = pop.cast %arg0 : !kgen.scalar<si32> to !kgen.scalar<ui32>
+  // CHECK-NEXT: pop.cast %[[TMP]] : !kgen.scalar<ui32> to !kgen.scalar<ui64>
+  %v1 = pop.cast %v0 : !kgen.scalar<si32> to !kgen.scalar<ui32>
+  %v2 = pop.cast %v1 : !kgen.scalar<ui32> to !kgen.scalar<ui64>
+  kgen.return %v2 : !kgen.scalar<ui64>
+}
+
+// CHECK-LABEL: @sext_of_uint_to_sint
+kgen.func @sext_of_uint_to_sint(%v0 : !kgen.scalar<ui32>) -> !kgen.scalar<si64> {
+  // CHECK-NEXT: %[[TMP:.*]] = pop.cast %arg0 : !kgen.scalar<ui32> to !kgen.scalar<si32>
+  // CHECK-NEXT: pop.cast %[[TMP]] : !kgen.scalar<si32> to !kgen.scalar<si64>
+  %v1 = pop.cast %v0 : !kgen.scalar<ui32> to !kgen.scalar<si32>
+  %v2 = pop.cast %v1 : !kgen.scalar<si32> to !kgen.scalar<si64>
+  kgen.return %v2 : !kgen.scalar<si64>
+}
+
+// CHECK-LABEL: @zext_of_sext_to_uint
+kgen.func @zext_of_sext_to_uint(%v0 : !kgen.scalar<si16>) -> !kgen.scalar<ui64> {
+  // CHECK-NEXT: %[[TMP:.*]] = pop.cast %arg0 : !kgen.scalar<si16> to !kgen.scalar<ui32>
+  // CHECK-NEXT: pop.cast %[[TMP]] : !kgen.scalar<ui32> to !kgen.scalar<ui64>
+  %v1 = pop.cast %v0 : !kgen.scalar<si16> to !kgen.scalar<ui32>
+  %v2 = pop.cast %v1 : !kgen.scalar<ui32> to !kgen.scalar<ui64>
+  kgen.return %v2 : !kgen.scalar<ui64>
+}
+
 // CHECK-LABEL: @fpext_and_fptoint
 kgen.func @fpext_and_fptoint(%arg0 : !kgen.simd<2, f16>) -> (!kgen.simd<2, si32>, !kgen.simd<2, ui32>) {
   // COM: fptosi(fpext)
